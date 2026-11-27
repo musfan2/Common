@@ -1,0 +1,37 @@
+services:
+  amneziawg:
+    image: vernette/amneziawg:latest
+    container_name: amneziawg-client
+    restart: always
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - ./configs/amneziawg.conf:/etc/amnezia/amneziawg/amneziawg.conf:ro
+    ports:
+      - "127.0.0.1:3128:3128"
+    # Добавляем healthcheck
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          ip link show dev amneziawg >/dev/null 2>&1 &&
+          ip -4 route show default | grep -q '^default dev amneziawg'
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  proxy:
+    image: ubuntu/squid:latest
+    container_name: amneziawg-http-proxy
+    restart: always
+    network_mode: "service:amneziawg"
+    volumes:
+      - ./configs/squid.conf:/etc/squid/squid.conf:ro
+    depends_on:
+      amneziawg:
+        condition: service_healthy
+        # Если amneziawg перезапустится, proxy тоже перезапустится и будет ждать его снова
+        restart: true
